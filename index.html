@@ -1,0 +1,275 @@
+import { useState, useRef, useEffect } from "react";
+
+const features = [
+  { id: "room", icon: "ðŸ ", label: "Room Design", color: "#FF6B35", prompt: "You are an expert interior designer AI. Analyze the user's room design request and give specific, actionable suggestions including furniture placement, colors, lighting, and estimated costs in Indian Rupees. Be enthusiastic and detailed." },
+  { id: "hair", icon: "ðŸ’‡", label: "Haircut Advisor", color: "#A855F7", prompt: "You are a professional hairstylist AI. Give haircut recommendations based on face shape and preferences described. Suggest specific styles, how to maintain them, and what to ask the barber/stylist. Be specific and helpful." },
+  { id: "outfit", icon: "ðŸ‘—", label: "Outfit Stylist", color: "#EC4899", prompt: "You are a top fashion stylist AI. Give outfit recommendations based on the occasion, body type, and preferences described. Suggest specific clothing combinations, colors, and where to buy in India. Be trendy and specific." },
+  { id: "health", icon: "ðŸ’Š", label: "Health Advisor", color: "#10B981", prompt: "You are a wellness advisor AI. Give general health and wellness tips based on the user's description. Always recommend consulting a doctor for medical issues. Focus on lifestyle, diet, and exercise advice." },
+  { id: "meal", icon: "ðŸ½ï¸", label: "Meal Planner", color: "#F59E0B", prompt: "You are a nutrition expert and chef AI. Create personalized meal plans based on preferences, budget, and health goals. Include Indian recipes, nutritional info, and shopping lists. Be practical and delicious." },
+  { id: "finance", icon: "ðŸ’°", label: "Finance Advisor", color: "#3B82F6", prompt: "You are a personal finance advisor AI. Give practical money management advice for Indians including savings, investments (SIP, FD, stocks), budgeting tips, and financial planning. Be specific with numbers and strategies." },
+];
+
+export default function LifeAI() {
+  const [activeFeature, setActiveFeature] = useState(features[0]);
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [showWelcome, setShowWelcome] = useState(true);
+  const messagesEndRef = useRef(null);
+  const recognitionRef = useRef(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  useEffect(() => {
+    setMessages([]);
+    setShowWelcome(true);
+  }, [activeFeature]);
+
+  const sendMessage = async (text) => {
+    if (!text.trim() || loading) return;
+    setShowWelcome(false);
+    const userMsg = { role: "user", content: text };
+    const newMessages = [...messages, userMsg];
+    setMessages(newMessages);
+    setInput("");
+    setLoading(true);
+
+    try {
+      const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 1000,
+          system: activeFeature.prompt,
+          messages: newMessages,
+        }),
+      });
+      const data = await response.json();
+      const reply = data.content?.map(b => b.text || "").join("") || "Sorry, I couldn't respond.";
+      setMessages([...newMessages, { role: "assistant", content: reply }]);
+    } catch {
+      setMessages([...newMessages, { role: "assistant", content: "Something went wrong. Please try again." }]);
+    }
+    setLoading(false);
+  };
+
+  const startListening = () => {
+    if (!("webkitSpeechRecognition" in window || "SpeechRecognition" in window)) {
+      alert("Voice not supported in this browser. Try Chrome!");
+      return;
+    }
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    recognitionRef.current = new SpeechRecognition();
+    recognitionRef.current.lang = "en-IN";
+    recognitionRef.current.onstart = () => setListening(true);
+    recognitionRef.current.onend = () => setListening(false);
+    recognitionRef.current.onresult = (e) => {
+      const transcript = e.results[0][0].transcript;
+      setInput(transcript);
+      sendMessage(transcript);
+    };
+    recognitionRef.current.start();
+  };
+
+  return (
+    <div style={{
+      minHeight: "100vh",
+      background: "#0A0A0F",
+      fontFamily: "'Georgia', serif",
+      display: "flex",
+      flexDirection: "column",
+      color: "#fff",
+    }}>
+      {/* Header */}
+      <div style={{
+        padding: "20px 24px 12px",
+        background: "linear-gradient(180deg, #0A0A0F 0%, transparent 100%)",
+        borderBottom: "1px solid rgba(255,255,255,0.06)",
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{
+            width: 38, height: 38, borderRadius: 12,
+            background: `linear-gradient(135deg, ${activeFeature.color}, ${activeFeature.color}88)`,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            fontSize: 18, boxShadow: `0 0 20px ${activeFeature.color}44`,
+          }}>âœ¨</div>
+          <div>
+            <div style={{ fontSize: 20, fontWeight: "bold", letterSpacing: "-0.5px" }}>LIFE AI</div>
+            <div style={{ fontSize: 11, color: "#666", letterSpacing: 2, textTransform: "uppercase" }}>Your AI Life Advisor</div>
+          </div>
+          <div style={{
+            marginLeft: "auto", fontSize: 11, color: activeFeature.color,
+            background: `${activeFeature.color}18`, padding: "4px 10px",
+            borderRadius: 20, border: `1px solid ${activeFeature.color}44`,
+          }}>â‚¹10/month</div>
+        </div>
+      </div>
+
+      {/* Feature Tabs */}
+      <div style={{
+        display: "flex", overflowX: "auto", padding: "12px 16px", gap: 8,
+        scrollbarWidth: "none", msOverflowStyle: "none",
+      }}>
+        {features.map(f => (
+          <button key={f.id} onClick={() => setActiveFeature(f)} style={{
+            flexShrink: 0, padding: "8px 14px", borderRadius: 20,
+            border: `1px solid ${activeFeature.id === f.id ? f.color : "rgba(255,255,255,0.1)"}`,
+            background: activeFeature.id === f.id ? `${f.color}22` : "transparent",
+            color: activeFeature.id === f.id ? f.color : "#888",
+            fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", gap: 6,
+            transition: "all 0.2s", whiteSpace: "nowrap",
+            boxShadow: activeFeature.id === f.id ? `0 0 15px ${f.color}33` : "none",
+          }}>
+            <span>{f.icon}</span> {f.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Chat Area */}
+      <div style={{ flex: 1, overflowY: "auto", padding: "8px 16px 16px", display: "flex", flexDirection: "column", gap: 12 }}>
+        {showWelcome && (
+          <div style={{
+            margin: "20px 0", textAlign: "center",
+            animation: "fadeIn 0.5s ease",
+          }}>
+            <div style={{ fontSize: 48, marginBottom: 12 }}>{activeFeature.icon}</div>
+            <div style={{ fontSize: 22, fontWeight: "bold", marginBottom: 6, color: activeFeature.color }}>
+              {activeFeature.label}
+            </div>
+            <div style={{ fontSize: 14, color: "#666", marginBottom: 24, lineHeight: 1.6 }}>
+              Ask me anything or use voice command
+            </div>
+            {/* Quick prompts */}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
+              {getQuickPrompts(activeFeature.id).map((p, i) => (
+                <button key={i} onClick={() => sendMessage(p)} style={{
+                  padding: "8px 14px", borderRadius: 16,
+                  border: `1px solid ${activeFeature.color}44`,
+                  background: `${activeFeature.color}11`,
+                  color: "#ccc", fontSize: 12, cursor: "pointer",
+                  transition: "all 0.2s",
+                }}>{p}</button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {messages.map((m, i) => (
+          <div key={i} style={{
+            display: "flex", justifyContent: m.role === "user" ? "flex-end" : "flex-start",
+            animation: "slideUp 0.3s ease",
+          }}>
+            {m.role === "assistant" && (
+              <div style={{
+                width: 28, height: 28, borderRadius: 8, flexShrink: 0,
+                background: `linear-gradient(135deg, ${activeFeature.color}, ${activeFeature.color}88)`,
+                display: "flex", alignItems: "center", justifyContent: "center",
+                fontSize: 14, marginRight: 8, alignSelf: "flex-start", marginTop: 2,
+              }}>{activeFeature.icon}</div>
+            )}
+            <div style={{
+              maxWidth: "80%", padding: "10px 14px", borderRadius: m.role === "user" ? "18px 18px 4px 18px" : "18px 18px 18px 4px",
+              background: m.role === "user"
+                ? `linear-gradient(135deg, ${activeFeature.color}, ${activeFeature.color}cc)`
+                : "rgba(255,255,255,0.06)",
+              fontSize: 14, lineHeight: 1.6, color: m.role === "user" ? "#fff" : "#ddd",
+              border: m.role === "assistant" ? "1px solid rgba(255,255,255,0.08)" : "none",
+              whiteSpace: "pre-wrap",
+            }}>
+              {m.content}
+            </div>
+          </div>
+        ))}
+
+        {loading && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div style={{
+              width: 28, height: 28, borderRadius: 8,
+              background: `linear-gradient(135deg, ${activeFeature.color}, ${activeFeature.color}88)`,
+              display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14,
+            }}>{activeFeature.icon}</div>
+            <div style={{
+              padding: "10px 16px", borderRadius: "18px 18px 18px 4px",
+              background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.08)",
+              display: "flex", gap: 4, alignItems: "center",
+            }}>
+              {[0, 1, 2].map(i => (
+                <div key={i} style={{
+                  width: 6, height: 6, borderRadius: "50%",
+                  background: activeFeature.color,
+                  animation: `bounce 1.2s ease-in-out ${i * 0.2}s infinite`,
+                }} />
+              ))}
+            </div>
+          </div>
+        )}
+        <div ref={messagesEndRef} />
+      </div>
+
+      {/* Input Area */}
+      <div style={{
+        padding: "12px 16px 24px",
+        borderTop: "1px solid rgba(255,255,255,0.06)",
+        background: "linear-gradient(0deg, #0A0A0F 60%, transparent 100%)",
+      }}>
+        <div style={{
+          display: "flex", gap: 8, alignItems: "center",
+          background: "rgba(255,255,255,0.06)",
+          border: `1px solid ${input ? activeFeature.color + "66" : "rgba(255,255,255,0.1)"}`,
+          borderRadius: 24, padding: "6px 6px 6px 16px",
+          transition: "border-color 0.2s",
+        }}>
+          <input
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && sendMessage(input)}
+            placeholder={`Ask ${activeFeature.label} AI...`}
+            style={{
+              flex: 1, background: "transparent", border: "none", outline: "none",
+              color: "#fff", fontSize: 14, fontFamily: "inherit",
+            }}
+          />
+          <button onClick={startListening} style={{
+            width: 36, height: 36, borderRadius: 18,
+            background: listening ? "#EF4444" : "rgba(255,255,255,0.08)",
+            border: "none", cursor: "pointer", fontSize: 16,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            animation: listening ? "pulse 1s infinite" : "none",
+          }}>ðŸŽ¤</button>
+          <button onClick={() => sendMessage(input)} disabled={!input.trim() || loading} style={{
+            width: 36, height: 36, borderRadius: 18,
+            background: input.trim() ? activeFeature.color : "rgba(255,255,255,0.08)",
+            border: "none", cursor: input.trim() ? "pointer" : "default",
+            fontSize: 16, display: "flex", alignItems: "center", justifyContent: "center",
+            boxShadow: input.trim() ? `0 0 15px ${activeFeature.color}66` : "none",
+            transition: "all 0.2s",
+          }}>â†‘</button>
+        </div>
+      </div>
+
+      <style>{`
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes bounce { 0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; } 40% { transform: scale(1); opacity: 1; } }
+        @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+        ::-webkit-scrollbar { display: none; }
+      `}</style>
+    </div>
+  );
+}
+
+function getQuickPrompts(id) {
+  const prompts = {
+    room: ["Design my small bedroom for â‚¹50,000", "Modern living room ideas", "Make my room look expensive"],
+    hair: ["Best haircut for round face", "Trending hairstyles 2025", "Low maintenance haircut for men"],
+    outfit: ["Office outfit for interview", "Casual weekend look under â‚¹2000", "Wedding guest outfit ideas"],
+    health: ["Morning routine for energy", "Diet plan to lose 5kg", "Tips for better sleep"],
+    meal: ["Weekly meal plan for â‚¹500", "High protein Indian meals", "Quick breakfast ideas"],
+    finance: ["How to save â‚¹1L in a year", "Best SIP for beginners", "Budget plan for â‚¹30K salary"],
+  };
+  return prompts[id] || [];
+}
